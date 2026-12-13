@@ -34,7 +34,7 @@
   --bg: oklch(0.985 0.004 90);
   --card: #fff;
   --radius: 10px;
-  --shadow: 0 1px 2px oklch(0.3 0.03 255 / .05);
+  --shadow: 0 0 0 1px oklch(0.3 0.03 255 / .02), 0 1px 2px oklch(0.3 0.03 255 / .05), 0 4px 18px oklch(0.3 0.03 255 / .07);
   --font: "DM Sans", system-ui, sans-serif;
   --serif: "DM Serif Display", Georgia, serif;
 }
@@ -203,8 +203,13 @@ section.band{padding:64px 0}
 
 /* Pillars, cycle, traffic light */
 .pillar{position:relative}
-.pillar .ic{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;margin-bottom:14px}
-.pillar .ic .ico{width:22px;height:22px;stroke-width:1.6}
+/* Tuile d'icône : la couleur se règle avec --c (ex. style="--c:var(--teal)") */
+.tuile{--c:var(--teal);width:46px;height:46px;flex:none;border-radius:12px;display:grid;place-items:center;color:var(--c);
+  background:linear-gradient(150deg,color-mix(in oklch,var(--c) 5%,white),color-mix(in oklch,var(--c) 13%,white));
+  border:1px solid color-mix(in oklch,var(--c) 22%,white);
+  box-shadow:inset 0 1px 0 oklch(1 0 0 / .9),0 1px 2px color-mix(in oklch,var(--c) 15%,transparent)}
+.tuile .ico{width:22px;height:22px;stroke-width:1.6}
+.pillar .ic{margin-bottom:16px}
 .cycle{list-style:none;padding:0;margin:0;display:flex;gap:6px;counter-reset:c}
 .cycle li{flex:1;position:relative;text-align:center;font-size:.82rem;font-weight:600;color:var(--muted);padding-top:38px}
 .cycle li span{position:absolute;top:0;left:50%;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:oklch(0.94 0.005 255);color:var(--muted);font-size:.8rem;z-index:1}
@@ -220,8 +225,9 @@ section.band{padding:64px 0}
 .cycle .d{display:block;font-weight:400;font-size:.82rem;color:var(--muted);margin-top:4px;padding:0 4px}
 @media(max-width:640px){.cycle.big .d{display:none}}
 .feu h3{display:flex;align-items:center;gap:10px}
-.feu .pastille{width:10px;height:10px;border-radius:50%;flex:none}
-.feu.v .pastille{background:var(--green)} .feu.o .pastille{background:var(--orange)} .feu.r .pastille{background:var(--red)}
+.feu h3{margin-bottom:10px}
+.feu .tuile{width:38px;height:38px;border-radius:10px}
+.feu .tuile .ico{width:20px;height:20px}
 .feu ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:.93rem}
 
 /* Detail pages */
