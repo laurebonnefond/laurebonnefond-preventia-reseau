@@ -113,3 +113,9 @@ async function pageHome(){
     </div>
   </div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  needInspire(){ CUR.inspire = true; },
+  challengeIdea(el){ CUR.prefill = { problem:'Défi du moment : ' + el.dataset.q + '\n\nMa proposition : ' }; },
+});

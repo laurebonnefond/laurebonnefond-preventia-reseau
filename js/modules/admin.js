@@ -40,3 +40,26 @@ async function pageAdmin(){
   }
   return html + '</div>';
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  async resolveReport(el){ await api.update('reports', { id:el.dataset.id }, { resolved_at:new Date().toISOString() }); toast('Signalement traité'); route(); },
+  async delReported(el){
+    if (!await confirmBox('Supprimer le message signalé ?','Supprimer')) return;
+    await api.del('messages', { id:el.dataset.target });
+    await api.update('reports', { id:el.dataset.id }, { resolved_at:new Date().toISOString() }); toast('Message supprimé'); route();
+  },
+  copyCode(){ copyText($('#jcode').textContent); },
+  async regenCode(){ if (!await confirmBox('Régénérer le code ? L\'ancien ne fonctionnera plus.','Régénérer')) return; await api.rpc('regenerate_join_code', { p_org:S.org }); toast('Nouveau code généré'); route(); },
+  async removeMember(el){ if (!await confirmBox('Retirer ce membre de votre SPSTI ?','Retirer')) return; await api.del('memberships', { org_id:S.org, user_id:el.dataset.id }); toast('Membre retiré'); route(); },
+});
+Object.assign(FORMS, {
+  async orgDomains(d){
+    const list = [...new Set((d.domains||'').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^.*@/,'').trim()).filter(Boolean))];
+    if (list.some(x => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(x))) throw new Error('Domaine invalide. Exemple attendu : mon-service.fr');
+    await api.update('organizations', { id:S.org }, { email_domains:list });
+    if (S.orgs[S.org]) S.orgs[S.org].email_domains = list;
+    toast(list.length ? 'Adhésion limitée à : ' + list.join(', ') : 'Filtre retiré : le code d\'adhésion suffit'); route();
+  },
+  async newOrg(d){ await api.rpc('create_organization', { p_name:d.name, p_short:d.short }); await loadContext(); toast('SPSTI créé. Basculez dessus depuis votre profil pour obtenir son code.'); route(); },
+});

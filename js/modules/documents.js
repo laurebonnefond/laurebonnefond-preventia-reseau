@@ -70,3 +70,41 @@ function docUploadForm(){
     <div class="dlg-foot"><button type="button" class="btn btn-ghost" data-act="closeModal">Annuler</button><button class="btn btn-primary" type="submit">${ic('upload')} Déposer</button></div>
   </form>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  docUpload(){ modal(docUploadForm()); },
+  docCat(el){ F.docs.cat = el.dataset.v; route(); },
+  async docOpen(el){
+    const d = CUR.docs.find(x => x.id===el.dataset.id); if (!d) return;
+    if (d.is_demo && !DEMO_FILES[d.storage_path]) { toast('Exemple fictif : aucun fichier réel derrière ce document.'); return; }
+    if (S.demo) { window.open(DEMO_FILES[d.storage_path], '_blank', 'noopener'); return; }
+    const { data, error } = await sb.storage.from('documents').createSignedUrl(d.storage_path, 120, { download:d.file_name });
+    if (error) throw error;
+    window.open(data.signedUrl, '_blank', 'noopener');
+  },
+  async docDel(el){
+    const d = CUR.docs.find(x => x.id===el.dataset.id); if (!d) return;
+    if (!await confirmBox('Supprimer définitivement « ' + d.title + ' » ?','Supprimer')) return;
+    if (!S.demo) { const { error } = await sb.storage.from('documents').remove([d.storage_path]); if (error) throw error; }
+    await api.del('documents', { id:d.id }); toast('Document supprimé'); route();
+  },
+});
+Object.assign(FORMS, {
+  async doc(d, f){
+    if (d.data_level==='rouge') throw new Error('Données 🔴 interdites dans la base documentaire.');
+    const file = f.querySelector('input[type=file]').files[0];
+    if (!file) throw new Error('Choisissez un fichier.');
+    if (file.size > 52428800) throw new Error('Fichier trop volumineux (50 Mo maximum).');
+    if (!DOC_EXT[extOf(file.name)]) throw new Error('Format non accepté.');
+    if (!await redCheck(d.title, d.description, file.name)) return;
+    const safeName = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.-]+/g,'-').slice(-80);
+    const path = `${S.org}/${newId()}-${safeName}`;
+    if (S.demo) DEMO_FILES[path] = URL.createObjectURL(file);
+    else { const { error } = await sb.storage.from('documents').upload(path, file, { contentType:file.type || undefined, upsert:false }); if (error) throw error; }
+    try {
+      await api.insert('documents', clean({ org_id:S.org, title:d.title, description:d.description, category:d.category, data_level:d.data_level, visibility:d.visibility, team_id:d.team_id, storage_path:path, file_name:file.name, mime_type:file.type||null, size_bytes:file.size }));
+    } catch (e) { if (!S.demo) await sb.storage.from('documents').remove([path]); throw e; }
+    closeModal(); toast(d.visibility==='reseau' ? 'Document déposé — partage réseau en attente de validation' : 'Document déposé 📁'); route();
+  },
+});

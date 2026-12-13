@@ -140,3 +140,28 @@ function subscribeChat(){
       th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight;
     }).subscribe();
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  teamFilter(el){ F[el.dataset.g].team = el.dataset.id; },
+  async toggleTeamOpen(el){ await api.update('teams', { id:el.dataset.id }, { is_open:el.dataset.v==='1' }); await loadTeams(); toast(el.dataset.v==='1' ? 'Équipe ouverte à tout le SPSTI' : 'Équipe désormais sur invitation'); route(); },
+  async joinTeam(el){ await api.insert('team_members', { team_id:el.dataset.id, user_id:S.user.id, role:'membre' }); toast('Bienvenue dans l\'équipe 👋'); route(); },
+  async leaveTeam(el){ if (!await confirmBox('Quitter cette équipe ? Vous ne verrez plus ses messages.','Quitter')) return; await api.del('team_members', { team_id:el.dataset.id, user_id:S.user.id }); go('#/echanges/general'); },
+  async delTeam(el){ if (!await confirmBox("Supprimer l'équipe et tous ses messages ?",'Supprimer')) return; await api.del('teams', { id:el.dataset.id }); if (S.demo) { D.messages = D.messages.filter(m=>m.team_id!==el.dataset.id); D.team_members = D.team_members.filter(m=>m.team_id!==el.dataset.id); } await loadTeams(); toast('Équipe supprimée'); go('#/echanges/general'); },
+  async delMsg(el){ if (!await confirmBox('Supprimer ce message ?','Supprimer')) return; await api.del(el.dataset.t || 'messages', { id:el.dataset.id }); el.closest('.msg')?.remove(); },
+});
+Object.assign(FORMS, {
+  async newDm(d){ if (d.peer) go('#/echanges/dm-' + d.peer); },
+  async msg(d, f){
+    const body = (d.body||'').trim(); if (!body) return;
+    if (!await redCheck(body)) return;
+    const ch = CUR.chat;
+    const m = ch.startsWith('dm-') ? dmNorm(await api.insert('direct_messages', { org_id:S.org, recipient_id:ch.slice(3), body }))
+      : await api.insert('messages', { org_id:S.org, team_id: ch==='general' ? null : ch, body });
+    const th = $('.thread');
+    if (th && m && !th.querySelector(`[data-mid="${m.id}"]`)) { th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight; }
+    f.reset(); f.querySelector('textarea')?.focus();
+  },
+  async team(d){ const r = await api.insert('teams', clean({ org_id:S.org, name:d.name, description:d.description, color:d.color||'teal', is_open:d.is_open!=='0' })); await loadTeams(); toast('Équipe créée 👥'); go('#/echanges/' + r.id); },
+  async addMember(d, f){ await api.insert('team_members', { team_id:f.dataset.id, user_id:d.user_id, role:'membre' }); toast('Collègue ajouté·e à l\'équipe'); route(); },
+});

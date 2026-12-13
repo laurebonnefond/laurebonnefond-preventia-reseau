@@ -141,3 +141,25 @@ function modCard(t, id){
   return `<div class="card" style="border-color:var(--orange)"><h3>🌐 Partage réseau à valider</h3><p class="small muted">Vérifiez l'absence de donnée nominative ou sensible et l'intérêt pour d'autres SPSTI.</p>
   <div class="chips"><button class="btn btn-primary sm" data-act="netMod" data-t="${t}" data-id="${id}" data-v="approuve">Valider le partage</button><button class="btn btn-danger sm" data-act="netMod" data-t="${t}" data-id="${id}" data-v="refuse">Refuser</button></div></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  inspire(el){ const [t,p] = INSPIRE[+el.dataset.k]; const f = document.querySelector('form[data-form=idea]').elements; f.namedItem('title').value = t; f.namedItem('problem').value = p; f.namedItem('problem').focus(); renderSimilar(); },
+  async interest(el){
+    const test = el.dataset.test==='1', mine = CUR.myInterest, id = CUR.idea.id;
+    if (!test && mine) await api.del('idea_interests', { idea_id:id, user_id:S.user.id });
+    else if (test && mine?.wants_to_test) await api.update('idea_interests', { idea_id:id, user_id:S.user.id }, { wants_to_test:false });
+    else await api.upsert('idea_interests', { idea_id:id, user_id:S.user.id, wants_to_test:test }, ['idea_id','user_id']);
+    route();
+  },
+});
+Object.assign(FORMS, {
+  async idea(d, f){
+    if (d.data_level==='rouge') throw new Error('Données 🔴 interdites : reformulez sans information de santé ni nominative.');
+    if (!await redCheck(d.title, d.problem, d.solution)) return;
+    const row = clean({ title:d.title, problem:d.problem, job:d.job, frequency:d.frequency, impact:d.impact, solution:d.solution, data_level:d.data_level, visibility:d.visibility, team_id:d.team_id });
+    if (f.dataset.id) { await api.update('ideas', { id:f.dataset.id }, row); toast('Idée mise à jour'); go('#/idees/'+f.dataset.id); }
+    else { const r = await api.insert('ideas', { ...row, org_id:S.org }); toast(row.visibility==='reseau' ? 'Idée publiée — partage réseau en attente de validation' : 'Merci ! Votre idée est publiée 💡'); go('#/idees/'+r.id); }
+  },
+  async ideaStatus(d, f){ await api.update('ideas', { id:f.dataset.id }, { status:d.status, status_note:d.status_note||null }); toast('Statut mis à jour'); route(); },
+});

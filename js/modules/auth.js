@@ -38,3 +38,29 @@ async function pageJoin(){
     <button class="btn btn-primary" type="submit">Rejoindre</button></form>
     <p class="small muted" style="margin-top:16px">Pas de code ? Demandez-le à l'animateur du groupe pilote IA. <a href="#/" data-act="logout">Se déconnecter</a></p></div></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  authTab(el, ev){ ev.preventDefault(); CUR.authTab = el.dataset.t; route(); },
+  async forgot(el, ev){
+    ev.preventDefault();
+    const email = $('#em')?.value;
+    if (!email) { toast('Saisissez d\'abord votre e-mail', 'err'); $('#em')?.focus(); return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] });
+    if (error) throw error; toast('Si un compte existe, un e-mail de réinitialisation a été envoyé.');
+  },
+  async startDemo(){ seedDemo(); S.demo = true; S.org = 'org-a'; try{localStorage.setItem('pr-org','org-a');}catch{} await loadContext(); go('#/'); toast('Bienvenue dans la démo : vous êtes administratrice fictive.'); },
+  async exitDemo(){ S.demo = false; D = null; await loadContext(); go('#/'); },
+  async logout(el, ev){ ev?.preventDefault(); if (S.demo) return ACTS.exitDemo(); await sb.auth.signOut(); await loadContext(); go('#/'); },
+});
+Object.assign(FORMS, {
+  async login(d){ const { error } = await sb.auth.signInWithPassword({ email:d.email, password:d.password }); if (error) throw error; await loadContext(); go(S.org ? '#/' : '#/rejoindre'); },
+  async signup(d){
+    const { data, error } = await sb.auth.signUp({ email:d.email, password:d.password, options:{ data:{ full_name:d.full_name, job:d.job }, emailRedirectTo: location.href.split('#')[0] } });
+    if (error) throw error;
+    if (!data.session) { modal(`<h3>📩 Vérifiez votre boîte mail</h3><p>Un lien de confirmation a été envoyé à <b>${esc(d.email)}</b>. Cliquez dessus puis revenez vous connecter.</p><div class="dlg-foot"><button class="btn btn-primary" onclick="document.getElementById('dlg').close()">Compris</button></div>`); CUR.authTab='login'; route(); return; }
+    await loadContext(); go('#/rejoindre');
+  },
+  async join(d){ await api.rpc('join_organization', { p_code:d.code }); await loadContext(); toast('Bienvenue dans le réseau !'); go('#/'); },
+  async newPassword(d){ const { error } = await sb.auth.updateUser({ password:d.password }); if (error) throw error; closeModal(); toast('Mot de passe modifié'); }
+});

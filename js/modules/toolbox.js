@@ -91,3 +91,33 @@ async function pageToolForm(id){
       <div style="display:flex;gap:10px;justify-content:flex-end">${id?`<button type="button" class="btn btn-danger" data-act="delItem" data-t="tools" data-id="${id}" data-back="#/outils/catalogue">Supprimer</button>`:''}<button class="btn btn-primary" type="submit">Enregistrer</button></div>
     </form></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  copyPrompt(el){ const p = (CUR.prompts||[]).find(x=>x.id===el.dataset.id) || CUR.prompt; if (p) copyText(p.content); },
+  async verifyPrompt(el){ await api.update('prompts', { id:el.dataset.id }, { verified_at:new Date().toISOString().slice(0,10) }); toast('Date de vérification mise à jour'); route(); },
+  toolDetail(el){
+    const t = CUR.tools.find(x=>x.id===el.dataset.id); if (!t) return;
+    const row = (l,v) => v ? `<div class="sec"><h3>${l}</h3><div class="txt">${nl(v)}</div></div>` : '';
+    modal(`<div class="badges">${badge(MATURITY[t.maturity][0],MATURITY[t.maturity][2])}${demoBadge(t)}</div><h2>${esc(t.name)}</h2>
+      ${row('Objectif',t.purpose)}${row('Problème résolu',t.problem)}${row('Métier',t.job)}${row('Conditions d\'accès',t.access)}
+      <div class="grid g2">${row('🟢 Données autorisées',t.allowed_data)}${row('🔴 Données interdites',t.forbidden_data)}</div>
+      ${row('Limites connues',t.limits)}${row('Guide d\'utilisation',t.guide)}${row('Exemple',t.example)}${row('Référent',t.referent)}
+      ${t.url && /^https?:\/\//.test(t.url) ? `<p><a href="${esc(t.url)}" target="_blank" rel="noopener">Ouvrir l'outil ↗</a></p>` : ''}
+      <div class="dlg-foot">${isMod() && t.org_id===S.org ? `<a class="btn btn-ghost" href="#/outil-modifier/${t.id}" onclick="document.getElementById('dlg').close()">Modifier</a>` : ''}<button class="btn btn-primary" onclick="document.getElementById('dlg').close()">Fermer</button></div>`);
+  },
+});
+Object.assign(FORMS, {
+  async prompt(d, f){
+    if (d.data_level==='rouge') throw new Error('Un prompt partagé ne doit contenir aucune donnée 🔴.');
+    if (!await redCheck(d.title, d.description, d.problem, d.content, d.example, d.limits)) return;
+    const row = clean(d);
+    if (f.dataset.id) { await api.update('prompts', { id:f.dataset.id }, row); toast('Prompt mis à jour'); go('#/prompt/'+f.dataset.id); }
+    else { const r = await api.insert('prompts', { ...row, org_id:S.org }); toast('Prompt partagé ✍️'); go('#/prompt/'+r.id); }
+  },
+  async tool(d, f){
+    const row = clean(d);
+    if (f.dataset.id) await api.update('tools', { id:f.dataset.id }, row); else await api.insert('tools', { ...row, org_id:S.org });
+    toast('Outil enregistré'); go('#/outils/catalogue');
+  },
+});

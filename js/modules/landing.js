@@ -132,3 +132,8 @@ function startHeroFx(){
     bg.style.setProperty('--py', ((e.clientY - r.top) / r.height - .5) * -16 + 'px');
   });
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  scrollExps(){ document.getElementById('experimentations')?.scrollIntoView({ behavior:'smooth' }); },
+});

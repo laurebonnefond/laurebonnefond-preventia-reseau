@@ -23,3 +23,25 @@ async function pageProfile(){
     <li>Je relis et vérifie toute production d'IA avant usage.</li><li>Je n'utilise que les outils autorisés pour l'usage prévu.</li>
     <li>Je partage mes résultats, y compris quand ça ne marche pas.</li><li>Une décision professionnelle reste toujours humaine.</li></ol></div></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  async exportData(){
+    const [m, dms, docs] = await Promise.all([myData(), safe(api.list('direct_messages',{order:null})), safe(api.list('documents',{eq:{author_id:S.user.id},order:null}))]);
+    const out = { exporte_le:new Date().toISOString(), email:S.user.email, profil:S.profile, adhesions:S.memberships, idees:m.ideas, commentaires:m.com, soutiens:m.ints, tests_suivis:m.mems, prompts:m.prs, experimentations:m.exps, journaux:m.logs, messages:m.msgs, equipes:m.tms, messages_prives:dms, documents:docs };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type:'application/json' })); a.download = 'mes-donnees-preventia-reseau.json'; document.body.append(a); a.click(); a.remove();
+    toast('Fichier de vos données téléchargé');
+  },
+  async deleteAccount(){
+    if (!await confirmBox('Supprimer définitivement votre compte ? Vos messages seront effacés ; vos idées, prompts et expérimentations resteront visibles sans votre nom. Cette action est irréversible.','Supprimer mon compte')) return;
+    await api.rpc('delete_my_account', {});
+    try { await sb.auth.signOut(); } catch {}
+    try { localStorage.removeItem('pr-org'); } catch {}
+    await loadContext(); go('#/'); toast('Votre compte a été supprimé.');
+  },
+  async switchOrg(el){ S.org = el.dataset.id; S.role = S.memberships.find(m=>m.org_id===S.org)?.role; try{localStorage.setItem('pr-org',S.org);}catch{} F.ideas.team = F.exps.team = F.docs.team = ''; await loadTeams(); toast('Espace : ' + orgName(S.org)); go('#/'); },
+  async leaveOrg(){ if (!await confirmBox('Quitter ce SPSTI ? Vos contributions restent visibles par ses membres.','Quitter')) return; await api.del('memberships', { org_id:S.org, user_id:S.user.id }); try{localStorage.removeItem('pr-org');}catch{} await loadContext(); go('#/'); }
+});
+Object.assign(FORMS, {
+  async profile(d){ const v = clean(d); v.notif_email = !!d.notif_email; await api.update('profiles', { id:S.user.id }, v); await loadContext(); toast('Profil enregistré'); route(); },
+});

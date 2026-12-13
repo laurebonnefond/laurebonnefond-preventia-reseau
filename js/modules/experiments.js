@@ -109,3 +109,27 @@ async function pageExp(id){
     <div class="card flat"><p class="small muted" style="margin:0">🧑‍⚕️ Les résultats d'une expérimentation ne valent jamais validation médicale, juridique ou réglementaire. Toute décision reste humaine.</p></div>
   </aside></div></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  async joinExp(el){ await api.insert('experiment_members', { experiment_id:el.dataset.id, user_id:S.user.id }); toast('Vous rejoignez les testeurs 🙋'); route(); },
+  async leaveExp(el){ await api.del('experiment_members', { experiment_id:el.dataset.id, user_id:S.user.id }); route(); },
+});
+Object.assign(FORMS, {
+  async exp(d, f){
+    if (d.data_level==='rouge') throw new Error('Données 🔴 interdites dans une expérimentation sans cadre formellement autorisé.');
+    if (!await redCheck(d.name, ...EXP_FIELDS.map(([k]) => d[k]))) return;
+    const row = clean(d);
+    for (const k of ['time_est_min','time_measured_min','satisfaction']) if (k in row) row[k] = row[k]==null ? null : Number(row[k]);
+    if (f.dataset.id) { delete row.idea_id; delete row.source_id; await api.update('experiments', { id:f.dataset.id }, row); toast('Fiche enregistrée'); go('#/experiences/'+f.dataset.id); }
+    else {
+      const r = await api.insert('experiments', { ...row, org_id:S.org });
+      try { await api.insert('experiment_members', { experiment_id:r.id, user_id:S.user.id }); } catch {}
+      // l'idée passe « Retenue » ; ensuite son statut suit automatiquement celui du test (en base)
+      if (row.idea_id && isMod() && ['nouvelle','a_etudier'].includes(CUR.srcIdeaStatus)) { try { await api.update('ideas', { id:row.idea_id }, { status:'retenue' }); } catch {} }
+      toast('Expérimentation créée 🧪'); go('#/experiences/'+r.id);
+    }
+  },
+  async expStatus(d, f){ await api.update('experiments', { id:f.dataset.id }, { status:d.status }); toast('Statut mis à jour'); route(); },
+  async log(d, f){ if (!await redCheck(d.body)) return; await api.insert('experiment_logs', { experiment_id:f.dataset.id, kind:d.kind, body:d.body.trim() }); toast('Ajouté au journal'); route(); },
+});

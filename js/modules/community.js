@@ -46,3 +46,19 @@ async function pageNetGroup(key){
       <div class="composer-note">🔴 Aucune donnée de santé, aucun nom de salarié ou d'adhérent, aucune information confidentielle de votre SPSTI : ce fil est lu par d'autres services.</div>
     </div></div></div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  async toggleChallenge(el){ await api.update('challenges', { id:el.dataset.id }, { active:el.dataset.v==='1' }); route(); },
+});
+Object.assign(FORMS, {
+  async netmsg(d, f){
+    const body = (d.body||'').trim(); if (!body) return;
+    if (!await redCheck(body)) return;
+    const m = await api.insert('network_messages', { theme:f.dataset.theme, org_id:S.org, body });
+    const th = $('.thread');
+    if (th && m) { th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml({ ...m, _t:'network_messages' })); th.scrollTop = th.scrollHeight; }
+    f.reset(); f.querySelector('textarea')?.focus();
+  },
+  async challenge(d){ await api.insert('challenges', clean({ ...d, org_id:S.org })); toast('Défi lancé 🎯'); route(); },
+});

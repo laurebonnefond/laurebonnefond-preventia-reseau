@@ -80,3 +80,24 @@ async function pageAssistant(){
     <p class="small muted" style="margin-top:14px">Une autre idée d'usage pour l'assistant ? <a href="#/idees/nouvelle">Proposez-la dans la Boîte à idées</a>.</p>
   </div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  asstMode(el){ asstState().mode = el.dataset.m; route(); },
+  asstClear(){ const st = asstState(); st.hist[st.mode] = []; route(); },
+  asstIdea(el){ const o = asstJSON(asstState().hist.idee[+el.dataset.i]?.content) || {}; CUR.prefill = { title:(o.titre||'').slice(0,140), problem:o.probleme||'', solution:o.solution||'' }; go('#/idees/nouvelle'); },
+
+});
+Object.assign(FORMS, {
+  async asst(d, f){
+    const st = asstState(), mode = st.mode, q = (d.q||'').trim(); if (!q || st.busy) return;
+    if (!await redCheck(q)) return;
+    const h = st.hist[mode]; h.push({ role:'user', content:q }); f.reset(); st.busy = true; renderAsst();
+    const btn = f.querySelector('[type=submit]');
+    try {
+      const msgs = (mode === 'idee' ? h.slice(-1) : h.slice(-6)).map(({ role, content }) => ({ role, content }));
+      h.push({ role:'assistant', content: await iaAppel(mode, msgs) });
+    } catch (e) { h.pop(); toast(errMsg(e), 'err'); f.elements.q.value = q; }
+    finally { st.busy = false; renderAsst(); if (btn) btn.disabled = false; }
+  },
+});

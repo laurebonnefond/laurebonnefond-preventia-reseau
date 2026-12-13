@@ -95,3 +95,13 @@ async function pageFdsDetail(id){
         ${f.statut!=='verifiee' ? `<button class="btn btn-danger sm" data-act="fdsDelete" data-id="${f.id}">Supprimer</button>` : ''}</div></div>` : ''}
   </div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(ACTS, {
+  async fdsShare(el){ if (!await confirmBox('Partager cette FDS vérifiée avec tous les SPSTI du réseau ? Seul le contenu de la FDS est partagé.','Partager')) return; await api.update('fds', { id:el.dataset.id }, { visibilite:'reseau' }); toast('FDS partagée avec le réseau 🌐'); route(); },
+  async fdsObsolete(el){ if (!await confirmBox('Rendre cette FDS obsolète ? Elle ne sera plus proposée, ni dans votre SPSTI ni dans le réseau.','Rendre obsolète')) return; await api.update('fds', { id:el.dataset.id }, { statut:'obsolete', visibilite:'spsti' }); toast('FDS rendue obsolète'); route(); },
+  async fdsDelete(el){ if (!await confirmBox('Supprimer ce brouillon de FDS ?','Supprimer')) return; await api.del('fds', { id:el.dataset.id }); toast('FDS supprimée'); go('#/fds'); },
+});
+Object.assign(FORMS, {
+  async fdsVerif(d, f){ await api.update('fds', { id:f.dataset.id }, { statut:'verifiee', verifie_par:d.par.trim(), verifie_le:d.le }); toast('FDS marquée vérifiée ✔'); route(); },
+});

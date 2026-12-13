@@ -16,3 +16,8 @@ async function pageSearch(q){
     <p class="meta">${n} résultat${n>1?'s':''} pour « ${esc(q)} » · mon SPSTI et partages validés du réseau</p>
     ${G.map(([t,l]) => `<div class="card" style="margin-bottom:16px"><h3>${t} (${l.length})</h3><ul class="feed">${l.slice(0,20).map(([h,title,x]) => `<li><div><a href="${h}" style="font-weight:600;text-decoration:none;color:var(--navy)">${esc(title)}</a> ${fromOther(x)}</div></li>`).join('')}</ul></div>`).join('') || empty('Aucun résultat. Essayez un mot plus court, ou proposez l\'idée !', '<a class="btn btn-accent" href="#/idees/nouvelle">Proposer une idée</a>')}</div>`;
 }
+
+/* ---------- Boutons (data-act) et formulaires (data-form) de cette rubrique ---------- */
+Object.assign(FORMS, {
+  async gsearch(d){ const q = (d.q || '').trim(); if (q) go('#/recherche/' + encodeURIComponent(q)); },
+});
