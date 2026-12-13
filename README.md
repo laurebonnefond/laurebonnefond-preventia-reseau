@@ -84,7 +84,7 @@ C'est un simple indicateur de progression, qui n'est pas cliquable et ne produit
 ```mermaid
 flowchart LR
     U["Membre du SPSTI<br/>navigateur"]
-    GH["GitHub Pages<br/>index.html monofichier<br/>assets/ : photos, polices,<br/>supabase-js figé"]
+    GH["GitHub Pages<br/>index.html + js/<br/>assets/ : photos, polices,<br/>supabase-js figé"]
     subgraph SB["Supabase · région UE (Irlande)"]
         direction TB
         AUTH["Auth<br/>comptes, confirmation e-mail"]
@@ -111,12 +111,32 @@ flowchart LR
     IA -- "technique" --> CL
 ```
 
-- **Monofichier** : toute l'application tient dans `index.html` (routeur par `#/…`, rendu par modèles littéraux).
+- **Sans outil de build** : `index.html` (HTML + CSS) charge les scripts de `js/` dans un ordre fixe (routeur par `#/…`, rendu par modèles littéraux). Voir [Organisation du code](#organisation-du-code).
 - **Clé publique uniquement** côté navigateur : la sécurité repose entièrement sur les politiques **RLS** en base.
 - **Mode démo** : une couche `api` simule Supabase en mémoire avec des données fictives.
 - **Aucun appel à un tiers depuis le navigateur** : les polices et la librairie Supabase sont servies depuis `assets/`.
 - **Assistant IA** : il passe par la passerelle IA commune à PréventIA Protect (fonction serveur `ia`, Supabase UE), qui garde les clés, vérifie la connexion, applique les quotas, masque les données personnelles et tient un journal sans contenu. Formuler une idée → question « sensible » → **Mistral (UE)** ; question réglementaire → question « technique » → **Claude**.
 - **E-mails d'avertissement** : envoyés côté serveur (fonction `notif-dm`, via Brevo). Ils ne contiennent jamais le texte du message ; un seul e-mail par expéditeur tant que ses messages ne sont pas lus.
+
+### Organisation du code
+
+```mermaid
+flowchart LR
+    C["config.js<br/>clé publique"] --> U["utils/<br/>outils communs,<br/>feu rouge"] --> ST["state.js<br/>registre.js<br/>état, ACTS, FORMS"] --> SV["services/<br/>demo, api,<br/>contexte"] --> R["shell.js<br/>router.js<br/>navigation"] --> M["modules/<br/>une rubrique<br/>par fichier"] --> AP["actions.js, forms.js<br/>(communs)<br/>app.js : démarrage"]
+```
+
+| Dossier | Rôle | Exemple |
+|---|---|---|
+| `js/utils/` | Fonctions sans lien avec une rubrique | `esc()`, `toast()`, `redCheck()` |
+| `js/services/` | Accès aux données (Supabase ou démo) | `api.list()`, `loadContext()` |
+| `js/modules/` | Une rubrique : ses pages, ses boutons, ses formulaires | `ideas.js`, `messages.js`, `fds.js` |
+
+**Réparer un bouton ou un formulaire** : repérer dans le HTML `data-act="nom"` ou `data-form="nom"` ; la fonction `nom(...)` est à la fin du fichier de la rubrique, dans `Object.assign(ACTS, …)` ou `Object.assign(FORMS, …)`. Les quelques actions utilisées par plusieurs rubriques sont dans `js/actions.js` et `js/forms.js`.
+
+Règles :
+- Les scripts sont des `<script>` classiques (pas de modules ES) : tout ce qui est déclaré dans un fichier est visible des autres. **L'ordre des balises dans `index.html` compte**, et `app.js` reste en dernier.
+- À chaque mise en ligne, changer `?v=…` sur les scripts modifiés, pour que les navigateurs ne gardent pas une ancienne version en cache.
+- Pour tester en local : `python -m http.server`, puis ouvrir `http://localhost:8000`.
 
 ---
 
@@ -140,7 +160,7 @@ Les scripts sont **ré-exécutables** sans risque : ils utilisent `if not exists
 
 ### 2. Configuration du front
 
-Dans `index.html`, objet `CONFIG` :
+Dans `js/config.js`, objet `CONFIG` :
 
 ```js
 const CONFIG = {
@@ -168,7 +188,7 @@ L'offre gratuite de Supabase met le projet en pause après environ 7 jours sans 
 
 ### 5. Déploiement
 
-1. Pousser `index.html` et le dossier `assets/` sur la branche `main`.
+1. Pousser `index.html` et les dossiers `js/` et `assets/` sur la branche `main`.
 2. *Settings → Pages → Deploy from a branch → main / root*.
 
 ### 6. Premier SPSTI
@@ -261,7 +281,17 @@ Les images actuelles ont été **générées par IA** : on n'y voit aucune perso
 
 ```
 .
-├── index.html               Application complète
+├── index.html               Page, styles et liste ordonnée des scripts
+├── js/
+│   ├── config.js            Adresse et clé publique Supabase, textes légaux
+│   ├── state.js             État partagé (S, CUR, F)
+│   ├── registre.js          Registres vides ACTS et FORMS
+│   ├── shell.js, router.js  Barre de navigation et routeur #/…
+│   ├── actions.js, forms.js Actions et formulaires communs à plusieurs rubriques
+│   ├── app.js               Écouteurs globaux et démarrage (toujours en dernier)
+│   ├── utils/               helpers, ui, visuels, validation (feu rouge)
+│   ├── services/            api (Supabase), demo (données fictives), context
+│   └── modules/             Une rubrique par fichier : ideas, experiments, messages, fds…
 ├── assets/                  Photos (bandeaux + couvertures)
 │   ├── fonts/               Polices DM Sans et DM Serif Display (licence OFL)
 │   └── vendor/              supabase-js, version figée
