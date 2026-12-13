@@ -2,17 +2,17 @@
 /* ================= Pages : accueil public ================= */
 function pillars(){
   const P = [
-    ['Partager','Chacun exprime ses problématiques et ses idées, sans vocabulaire technique.','chat','var(--navy-2)','#/idees'],
-    ['Expérimenter','Des volontaires testent outils, prompts et prototypes sur des cas concrets.','flask','var(--orange)','#/experiences'],
-    ['Mutualiser','Les SPSTI partagent leurs bilans et réutilisent les solutions validées.','globe','var(--teal)','#/outils']
+    ['Partager','Chacun exprime ses problématiques et ses idées, sans vocabulaire technique.','partager','var(--navy-2)','#/idees'],
+    ['Expérimenter','Des volontaires testent outils, prompts et prototypes sur des cas concrets.','experimenter','var(--orange)','#/experiences'],
+    ['Mutualiser','Les SPSTI partagent leurs bilans et réutilisent les solutions validées.','mutualiser','var(--teal)','#/outils']
   ];
-  return `<div class="grid g3">${P.map(([t,d,i,c,h]) => `<a class="card item pillar" href="${h}"><div class="ic" style="color:${c}">${ic(i)}</div><h3>${t}</h3><p style="-webkit-line-clamp:4">${d}</p><span class="more">Découvrir →</span></a>`).join('')}</div>`;
+  return `<div class="grid g3">${P.map(([t,d,i,c,h]) => `<a class="card item pillar" href="${h}"><div class="ic tuile" style="--c:${c}">${ic(i)}</div><h3>${t}</h3><p style="-webkit-line-clamp:4">${d}</p><span class="more">Découvrir →</span></a>`).join('')}</div>`;
 }
 function feuTricolore(){
   return `<div class="grid g3">
-    <div class="card feu v"><h3><span class="pastille"></span>Autorisé</h3><p class="muted small">Utilisable dans la plateforme et les tests.</p><ul><li>Données fictives ou synthétiques</li><li>Documents publics (INRS, Code du travail)</li><li>Modèles vierges, procédures non confidentielles</li></ul></div>
-    <div class="card feu o"><h3><span class="pastille"></span>Avec précaution</h3><p class="muted small">Interne au SPSTI, jamais vers un outil IA externe non validé.</p><ul><li>Organisation interne, statistiques agrégées</li><li>Retours d'expérience sans nom</li><li>Documents de travail non nominatifs</li></ul></div>
-    <div class="card feu r"><h3><span class="pastille"></span>Interdit</h3><p class="muted small">Jamais dans la plateforme ni dans un outil IA non autorisé.</p><ul><li>Données de santé, dossiers médicaux (DMST)</li><li>Noms, matricules, coordonnées de salariés</li><li>Documents confidentiels d'adhérents</li></ul></div>
+    <div class="card feu v"><h3><span class="tuile" style="--c:var(--green)">${ic('autorise')}</span>Autorisé</h3><p class="muted small">Utilisable dans la plateforme et les tests.</p><ul><li>Données fictives ou synthétiques</li><li>Documents publics (INRS, Code du travail)</li><li>Modèles vierges, procédures non confidentielles</li></ul></div>
+    <div class="card feu o"><h3><span class="tuile" style="--c:var(--orange)">${ic('precaution')}</span>Avec précaution</h3><p class="muted small">Interne au SPSTI, jamais vers un outil IA externe non validé.</p><ul><li>Organisation interne, statistiques agrégées</li><li>Retours d'expérience sans nom</li><li>Documents de travail non nominatifs</li></ul></div>
+    <div class="card feu r"><h3><span class="tuile" style="--c:var(--red)">${ic('interdit')}</span>Interdit</h3><p class="muted small">Jamais dans la plateforme ni dans un outil IA non autorisé.</p><ul><li>Données de santé, dossiers médicaux (DMST)</li><li>Noms, matricules, coordonnées de salariés</li><li>Documents confidentiels d'adhérents</li></ul></div>
   </div>`;
 }
 function cardFoot(it, right=''){
