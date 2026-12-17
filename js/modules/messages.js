@@ -8,9 +8,53 @@ function reportBtn(t, x, cls='btn btn-ghost sm', label='⚑ Signaler'){
 function msgHtml(m){
   const mine = m.author_id===S.user.id, n = who(m);
   const t = new Date(m.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-  return `<div class="msg ${mine?'me':''}" data-mid="${m.id}"><span class="avatar" style="width:32px;height:32px;font-size:.72rem">${esc(initials(n))}</span>
-    <div class="bubble"><div class="mh"><b>${esc(mine?'Moi':n)}</b> · ${t}${mine||(isAdmin()&&!m._t)?`<button class="del" data-act="delMsg" data-t="${m._t||'messages'}" data-id="${m.id}" title="Supprimer" aria-label="Supprimer le message">✕</button>`:''}${!mine && m._t!=='direct_messages' ? reportBtn(m._t||'messages', m, 'del', '⚑') : ''}${m._t==='direct_messages' && mine ? `<span title="${m.read_at?'Lu':'Envoyé'}">${m.read_at?' ✓✓':' ✓'}</span>` : ''}</div>${nl(m.body)}</div></div>`;
+  const img = m.image_path ? `<a class="msg-img" data-act="openImg" title="Agrandir"><img alt="Capture d'écran partagée" data-img="${esc(m.image_path)}"></a>` : '';
+  const txt = m.body==='📷' ? (m.image_path ? '' : '<span class="small muted">📷 Capture expirée (30 jours)</span>') : nl(m.body);
+  return `<div class="msg ${mine?'me':''}" data-mid="${m.id}"${m.image_path?` data-img="${esc(m.image_path)}"`:''}><span class="avatar" style="width:32px;height:32px;font-size:.72rem">${esc(initials(n))}</span>
+    <div class="bubble"><div class="mh"><b>${esc(mine?'Moi':n)}</b> · ${t}${mine||(isAdmin()&&!m._t)?`<button class="del" data-act="delMsg" data-t="${m._t||'messages'}" data-id="${m.id}" title="Supprimer" aria-label="Supprimer le message">✕</button>`:''}${!mine && m._t!=='direct_messages' ? reportBtn(m._t||'messages', m, 'del', '⚑') : ''}${m._t==='direct_messages' && mine ? `<span title="${m.read_at?'Lu':'Envoyé'}">${m.read_at?' ✓✓':' ✓'}</span>` : ''}</div>${txt}${img}</div></div>`;
 }
+/* ---------- Captures d'écran : affichage, compression, envoi ---------- */
+const EMOJIS = ['👍','👏','🙏','🙂','😊','😂','😉','😅','🤔','😮','🎉','💡','✅','❌','⚠️','🔥','💪','🚀','👀','📌','📎','🗓️','☕','❤️'];
+/* Les images sont privées : on demande à Supabase des liens temporaires (1 h), seulement si la personne a le droit de voir le message */
+async function hydrateImgs(root = document){
+  const imgs = [...root.querySelectorAll('img[data-img]:not([src])')];
+  if (!imgs.length || S.demo || !sb) return;
+  const { data } = await sb.storage.from('chat-images').createSignedUrls([...new Set(imgs.map(i => i.dataset.img))], 3600);
+  const url = Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
+  imgs.forEach(i => { if (url[i.dataset.img]) i.src = url[i.dataset.img]; else i.closest('.msg-img')?.replaceWith(Object.assign(document.createElement('span'), { className:'small muted', textContent:'📷 Image indisponible' })); });
+}
+/* Redimensionne (1600 px max) et convertit en WebP : image légère, et les métadonnées (GPS, appareil) disparaissent */
+async function compresser(file){
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Format accepté : PNG, JPEG ou WebP.');
+  if (file.size > 15e6) throw new Error('Image trop lourde (15 Mo maximum).');
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+  let q = 0.82, b;
+  do { b = await new Promise(r => c.toBlob(r, 'image/webp', q)); q -= 0.15; } while (b && b.size > 1.9e6 && q > 0.3);
+  if (!b || b.size > 2e6) throw new Error('Image trop lourde, même après compression.');
+  return b;
+}
+function setPendingImg(b){
+  if (CUR.imgUrl) URL.revokeObjectURL(CUR.imgUrl);
+  CUR.pendingImg = b; CUR.imgUrl = b ? URL.createObjectURL(b) : null;
+  const p = $('.img-preview'); if (!p) return;
+  p.hidden = !b;
+  p.innerHTML = b ? `<img src="${CUR.imgUrl}" alt="Aperçu de la capture"><div style="flex:1;min-width:0">
+      <label class="small"><input type="checkbox" id="mcert"> Je certifie que cette image ne contient <b>aucune donnée de santé ni aucun nom</b> de salarié ou d'adhérent.</label>
+      <div class="small muted">${Math.round(b.size/1024)} Ko · supprimée automatiquement après 30 jours</div></div>
+    <button type="button" class="btn btn-ghost sm" data-act="clearImg" aria-label="Retirer l'image">✕</button>` : '';
+}
+async function prendreImage(file){
+  if (S.demo) return toast('Les captures ne sont pas disponibles en démonstration.');
+  try { setPendingImg(await compresser(file)); } catch (e) { toast(errMsg(e), 'err'); }
+}
+document.addEventListener('change', e => { if (e.target.id === 'mimg' && e.target.files[0]) { prendreImage(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('paste', e => {     // Ctrl+V d'une capture dans la zone de message
+  if (!e.target.matches?.('.composer textarea')) return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); prendreImage(f); }
+});
 function threadHtml(msgs){
   let last = '', out = '';
   for (const m of msgs) {
@@ -29,7 +73,7 @@ async function refreshUnread(){
       .on('postgres_changes', { event:'INSERT', schema:'public', table:'direct_messages', filter:'recipient_id=eq.' + S.user.id }, ({ new:m }) => {
         const th = $('.thread');
         if (th && CUR.chat === 'dm-' + m.sender_id && !th.querySelector(`[data-mid="${m.id}"]`)) {
-          th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml(dmNorm(m))); th.scrollTop = th.scrollHeight;
+          th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml(dmNorm(m))); th.scrollTop = th.scrollHeight; hydrateImgs(th).catch(()=>{});
           api.rpc('mark_dm_read', { p_peer:m.sender_id }).catch(()=>{});
         } else {
           CUR.unread = (CUR.unread||0) + 1; renderShell(location.hash.replace(/^#\/?/,'').split('/')[0]);
@@ -69,9 +113,14 @@ async function pageChat(ch){
   const lg = last(null);
   const myT = teams.filter(t => mine.has(t.id)), otherT = teams.filter(t => !mine.has(t.id));
   CUR.chat = ch;
-  CUR.after = () => { const th = $('.thread'); if (th) th.scrollTop = th.scrollHeight; subscribeChat(); };
-  const composer = `<form class="composer" data-form="msg"><label class="sr" for="mb">Votre message</label><textarea id="mb" name="body" required maxlength="2000" placeholder="Écrire un message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"></textarea><button class="btn btn-primary" type="submit" aria-label="Envoyer">${ic('send')}</button></form>
-      <div class="composer-note">🔴 Aucune donnée de santé, aucun nom de salarié ou d'adhérent : cette messagerie n'est pas un outil de suivi individuel.</div>`;
+  CUR.after = () => { const th = $('.thread'); if (th) { th.scrollTop = th.scrollHeight; hydrateImgs(th).catch(()=>{}); } subscribeChat(); };
+  CUR.pendingImg = null;
+  const composer = `<form class="composer" data-form="msg">
+        <div class="composer-tools"><button type="button" class="btn btn-ghost sm" data-act="emojiPanel" aria-label="Insérer une émoticône" aria-expanded="false" title="Émoticônes">😊</button><button type="button" class="btn btn-ghost sm" data-act="pickImg" aria-label="Joindre une capture d'écran" title="Joindre une capture (ou Ctrl+V)">📷</button><input type="file" id="mimg" accept="image/png,image/jpeg,image/webp" hidden></div>
+        <label class="sr" for="mb">Votre message</label><textarea id="mb" name="body" maxlength="2000" placeholder="Écrire un message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne, Ctrl+V pour coller une capture)"></textarea><button class="btn btn-primary" type="submit" aria-label="Envoyer">${ic('send')}</button></form>
+      <div class="emoji-panel" hidden>${EMOJIS.map(x => `<button type="button" data-act="emoji" data-e="${x}" aria-label="Insérer ${x}">${x}</button>`).join('')}</div>
+      <div class="img-preview" hidden></div>
+      <div class="composer-note">🔴 Aucune donnée de santé, aucun nom de salarié ou d'adhérent : cette messagerie n'est pas un outil de suivi individuel. Les captures sont effacées après 30 jours.</div>`;
   let main;
   if (isNew) {
     main = `<div class="chat-head"><h2>Créer une équipe</h2></div><form data-form="team" style="padding:20px">
@@ -137,7 +186,7 @@ function subscribeChat(){
       const th = $('.thread');
       if (!th || !location.hash.startsWith('#/echanges') || (m.team_id || 'general') !== CUR.chat || th.querySelector(`[data-mid="${m.id}"]`)) return;
       th.querySelector('.empty')?.remove();
-      th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight;
+      th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight; hydrateImgs(th).catch(()=>{});
     }).subscribe();
 }
 
@@ -148,19 +197,44 @@ Object.assign(ACTS, {
   async joinTeam(el){ await api.insert('team_members', { team_id:el.dataset.id, user_id:S.user.id, role:'membre' }); toast('Bienvenue dans l\'équipe 👋'); route(); },
   async leaveTeam(el){ if (!await confirmBox('Quitter cette équipe ? Vous ne verrez plus ses messages.','Quitter')) return; await api.del('team_members', { team_id:el.dataset.id, user_id:S.user.id }); go('#/echanges/general'); },
   async delTeam(el){ if (!await confirmBox("Supprimer l'équipe et tous ses messages ?",'Supprimer')) return; await api.del('teams', { id:el.dataset.id }); if (S.demo) { D.messages = D.messages.filter(m=>m.team_id!==el.dataset.id); D.team_members = D.team_members.filter(m=>m.team_id!==el.dataset.id); } await loadTeams(); toast('Équipe supprimée'); go('#/echanges/general'); },
-  async delMsg(el){ if (!await confirmBox('Supprimer ce message ?','Supprimer')) return; await api.del(el.dataset.t || 'messages', { id:el.dataset.id }); el.closest('.msg')?.remove(); },
+  async delMsg(el){
+    if (!await confirmBox('Supprimer ce message ?','Supprimer')) return;
+    const img = el.closest('.msg')?.dataset.img;
+    await api.del(el.dataset.t || 'messages', { id:el.dataset.id });
+    if (img && !S.demo) await sb.storage.from('chat-images').remove([img]);   // l'image part avec le message
+    el.closest('.msg')?.remove();
+  },
+  emojiPanel(el){ const p = $('.emoji-panel'); if (!p) return; p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); },
+  emoji(el){ const t = $('#mb'); if (!t) return; const s = t.selectionStart ?? t.value.length; t.setRangeText(el.dataset.e, s, t.selectionEnd ?? s, 'end'); t.focus(); },
+  pickImg(){ if (S.demo) return toast('Les captures ne sont pas disponibles en démonstration.'); $('#mimg')?.click(); },
+  clearImg(){ setPendingImg(null); },
+  openImg(el){ const src = el.querySelector('img')?.src; if (src) window.open(src, '_blank', 'noopener'); },
 });
 Object.assign(FORMS, {
   async newDm(d){ if (d.peer) go('#/echanges/dm-' + d.peer); },
   async msg(d, f){
-    const body = (d.body||'').trim(); if (!body) return;
-    if (!await redCheck(body)) return;
-    const ch = CUR.chat;
-    const m = ch.startsWith('dm-') ? dmNorm(await api.insert('direct_messages', { org_id:S.org, recipient_id:ch.slice(3), body }))
-      : await api.insert('messages', { org_id:S.org, team_id: ch==='general' ? null : ch, body });
+    const img = CUR.pendingImg;
+    let body = (d.body||'').trim(); if (!body && !img) return;
+    if (img && !$('#mcert')?.checked) { toast('Cochez la case de certification avant d\'envoyer l\'image.', 'err'); return; }
+    if (body && !await redCheck(body)) return;
+    if (!body) body = '📷';                                    // image seule : la base exige un texte
+    const ch = CUR.chat, isDm = ch.startsWith('dm-');
+    let image_path = null;
+    if (img) {                                                 // 1. on dépose l'image dans le dossier du SPSTI
+      const ext = { 'image/webp':'webp', 'image/png':'png' }[img.type] || 'jpg';
+      image_path = `${S.org}/${isDm ? 'dm' : ch}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from('chat-images').upload(image_path, img, { contentType:img.type, upsert:false });
+      if (error) throw error;
+    }
+    let m;                                                     // 2. puis le message qui pointe vers elle
+    try {
+      const extra = image_path ? { image_path } : {};
+      m = isDm ? dmNorm(await api.insert('direct_messages', { org_id:S.org, recipient_id:ch.slice(3), body, ...extra }))
+        : await api.insert('messages', { org_id:S.org, team_id: ch==='general' ? null : ch, body, ...extra });
+    } catch (e) { if (image_path) await sb.storage.from('chat-images').remove([image_path]); throw e; }
     const th = $('.thread');
-    if (th && m && !th.querySelector(`[data-mid="${m.id}"]`)) { th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight; }
-    f.reset(); f.querySelector('textarea')?.focus();
+    if (th && m && !th.querySelector(`[data-mid="${m.id}"]`)) { th.querySelector('.empty')?.remove(); th.insertAdjacentHTML('beforeend', msgHtml(m)); th.scrollTop = th.scrollHeight; hydrateImgs(th).catch(()=>{}); }
+    f.reset(); setPendingImg(null); f.querySelector('textarea')?.focus();
   },
   async team(d){ const r = await api.insert('teams', clean({ org_id:S.org, name:d.name, description:d.description, color:d.color||'teal', is_open:d.is_open!=='0' })); await loadTeams(); toast('Équipe créée 👥'); go('#/echanges/' + r.id); },
   async addMember(d, f){ await api.insert('team_members', { team_id:f.dataset.id, user_id:d.user_id, role:'membre' }); toast('Collègue ajouté·e à l\'équipe'); route(); },
